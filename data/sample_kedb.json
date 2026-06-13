@@ -1,0 +1,112 @@
+[
+  {
+    "error_code": "KE-001",
+    "title": "Database connection pool exhausted",
+    "symptoms": "Application returns 500 errors. Logs show 'connection pool exhausted' or 'too many connections'. Response times spike. Database CPU normal but app threads hang.",
+    "root_cause": "Application is not releasing database connections after use. Connection leak caused by missing connection.close() in exception paths or long-running transactions holding connections open.",
+    "workaround": "Restart application server to release all held connections. Temporarily increase max pool size in DB config as emergency measure.",
+    "permanent_fix": "Audit all database access code to ensure connections are released in finally blocks. Implement connection pool monitoring. Set connection timeout to 30 seconds. Add connection leak detection logging.",
+    "category": "Database",
+    "severity": "High",
+    "tags": ["database", "connection pool", "performance", "500 error"]
+  },
+  {
+    "error_code": "KE-002",
+    "title": "SSL certificate expiry causing HTTPS failures",
+    "symptoms": "Users receive SSL_ERROR_RX_RECORD_TOO_LONG or ERR_CERT_DATE_INVALID in browsers. HTTPS connections refused. API calls fail with certificate verification errors.",
+    "root_cause": "TLS/SSL certificate has expired or is within the renewal warning window. Certificate was not renewed before expiry date.",
+    "workaround": "For internal services: temporarily disable SSL verification in clients (not recommended for production). For external: contact certificate authority for emergency renewal.",
+    "permanent_fix": "Set up automated certificate renewal using Let's Encrypt with certbot or implement cert-manager in Kubernetes. Create calendar alerts 60 and 30 days before expiry. Add certificate expiry monitoring to your alerting stack.",
+    "category": "Security",
+    "severity": "Critical",
+    "tags": ["ssl", "certificate", "https", "tls", "security"]
+  },
+  {
+    "error_code": "KE-003",
+    "title": "Disk space exhaustion on application server",
+    "symptoms": "Application crashes with 'No space left on device'. Log rotation stops. File uploads fail. Database write errors. OS-level errors in system logs.",
+    "root_cause": "Disk partition full due to log files not rotating, large temporary files not cleaned up, or unexpected data growth. Common culprits: /var/log, /tmp, application temp directories.",
+    "workaround": "Delete large log files older than 7 days. Clear /tmp directory. Compress old logs. Free up space by moving non-critical data to secondary storage.",
+    "permanent_fix": "Implement logrotate with daily rotation and 14-day retention. Set up disk usage alerting at 75% and 90% thresholds. Schedule weekly cleanup cron for temp files. Expand disk or add storage volume if growth is expected.",
+    "category": "Infrastructure",
+    "severity": "High",
+    "tags": ["disk", "storage", "logs", "space", "filesystem"]
+  },
+  {
+    "error_code": "KE-004",
+    "title": "Memory leak causing OOM kills",
+    "symptoms": "Application process killed with OOM (Out of Memory) error. Memory usage grows continuously over hours/days without dropping. System becomes sluggish before crash. 'Killed' in logs without stack trace.",
+    "root_cause": "Memory leak in application code — objects allocated but not garbage collected due to lingering references, event listeners not removed, or cache growing without eviction policy.",
+    "workaround": "Restart application service. Set maximum memory limits and configure auto-restart on OOM. Schedule nightly restarts as temporary mitigation.",
+    "permanent_fix": "Profile memory usage with tools like memory-profiler (Python), VisualVM (Java), or Chrome DevTools. Identify leaked object types. Fix code to release references. Implement cache eviction policies (LRU). Set container memory limits.",
+    "category": "Application",
+    "severity": "High",
+    "tags": ["memory", "oom", "leak", "performance", "crash"]
+  },
+  {
+    "error_code": "KE-005",
+    "title": "Redis cache unavailable causing application slowdown",
+    "symptoms": "Application response times increase 5-10x. Cache miss rate at 100%. Redis connection refused or timeout errors in logs. Database load spikes as all requests hit DB directly.",
+    "root_cause": "Redis instance crashed, ran out of memory, or network connectivity lost between app servers and Redis. Maxmemory policy set to noeviction causing Redis to reject writes when full.",
+    "workaround": "Restart Redis service. Application will be slow but functional if cache fallback is implemented. Monitor DB load and scale if needed.",
+    "permanent_fix": "Configure Redis with maxmemory-policy allkeys-lru. Set up Redis Sentinel or Redis Cluster for high availability. Implement circuit breaker pattern so cache failures degrade gracefully. Add Redis memory and availability monitoring.",
+    "category": "Caching",
+    "severity": "Medium",
+    "tags": ["redis", "cache", "performance", "timeout", "connection"]
+  },
+  {
+    "error_code": "KE-006",
+    "title": "API rate limiting causing 429 errors for downstream services",
+    "symptoms": "Services receive HTTP 429 Too Many Requests. Batch jobs fail intermittently. Retry storms amplify the problem. Third-party API integration broken.",
+    "root_cause": "Application sending more requests than allowed by API rate limits. Often caused by missing rate limit handling in client code, retry logic without backoff, or fan-out from a single operation triggering many API calls.",
+    "workaround": "Temporarily reduce batch size or frequency of API calls. Add sleep delays between requests. Contact API provider to temporarily increase limits if possible.",
+    "permanent_fix": "Implement exponential backoff with jitter in all API clients. Add request queuing with rate limiter (token bucket algorithm). Cache API responses where possible. Monitor API quota usage and alert at 80% consumption.",
+    "category": "Integration",
+    "severity": "Medium",
+    "tags": ["api", "rate limit", "429", "throttling", "retry"]
+  },
+  {
+    "error_code": "KE-007",
+    "title": "Kubernetes pod crash loop backoff",
+    "symptoms": "Pod status shows CrashLoopBackOff. Container starts and immediately exits. kubectl logs show application error before exit. Pod restarts count increases over time.",
+    "root_cause": "Application fails on startup due to: missing environment variable, cannot reach required dependency (DB, Redis, external service), configuration error, or application bug triggered during initialisation.",
+    "workaround": "Check pod logs: kubectl logs <pod> --previous. Verify all required environment variables are set. Check if dependent services are reachable. Temporarily scale down the deployment while investigating.",
+    "permanent_fix": "Add readiness and liveness probes. Implement graceful startup with dependency health checks. Use init containers for dependency readiness. Add startup probe with longer failure threshold. Improve error messages at application startup.",
+    "category": "Infrastructure",
+    "severity": "High",
+    "tags": ["kubernetes", "k8s", "pod", "crashloop", "container", "deployment"]
+  },
+  {
+    "error_code": "KE-008",
+    "title": "Slow database queries causing timeout cascade",
+    "symptoms": "API endpoints timing out after 30s. Database CPU at 100%. Long-running queries visible in pg_stat_activity or SHOW PROCESSLIST. Application thread pool exhausted waiting for DB responses.",
+    "root_cause": "Missing database index on frequently queried columns. N+1 query problem in ORM code. Full table scan triggered by query planner due to outdated statistics or parameter sniffing.",
+    "workaround": "Kill long-running queries in database console. Restart application to clear thread pool. Add read replica and route heavy queries there temporarily.",
+    "permanent_fix": "Run EXPLAIN ANALYZE on slow queries. Add missing indexes identified in query plan. Update DB statistics (ANALYZE). Fix N+1 patterns in ORM with eager loading. Set statement_timeout to prevent runaway queries. Add slow query logging.",
+    "category": "Database",
+    "severity": "High",
+    "tags": ["database", "slow query", "index", "performance", "timeout", "postgresql", "mysql"]
+  },
+  {
+    "error_code": "KE-009",
+    "title": "Email delivery failures — SMTP authentication errors",
+    "symptoms": "Transactional emails not delivered. SMTP authentication failed errors in logs. Password reset, notification, and alert emails silently dropping. Bounce rate increases.",
+    "root_cause": "SMTP credentials expired or rotated without updating application config. IP address blocked by email provider due to spam complaints. DKIM/SPF records misconfigured after DNS change.",
+    "workaround": "Switch to backup SMTP provider configured in environment. Manually send critical notifications via admin panel if available.",
+    "permanent_fix": "Store SMTP credentials in secrets manager and automate rotation. Set up email delivery monitoring (check delivery rate every 15 minutes). Configure SPF, DKIM, and DMARC properly. Use transactional email service (SendGrid, SES) with dedicated IPs.",
+    "category": "Email",
+    "severity": "Medium",
+    "tags": ["email", "smtp", "authentication", "sendgrid", "ses", "delivery"]
+  },
+  {
+    "error_code": "KE-010",
+    "title": "CI/CD pipeline failing on Docker build — image layer cache invalidated",
+    "symptoms": "Build time increased from 5 minutes to 45+ minutes. Docker build hangs or times out. Pipeline fails at image build step. No code changes but build fails.",
+    "root_cause": "Docker layer cache invalidated due to base image update, change in package.json/requirements.txt ordering, or build server cache cleared. All layers rebuilt from scratch.",
+    "workaround": "Run pipeline again — it may succeed once the new cache is warm. Use --no-cache flag and accept slow build if cache is corrupted.",
+    "permanent_fix": "Optimise Dockerfile layer order: copy dependency files first, install dependencies, then copy source code. Use Docker BuildKit with inline cache (--cache-from). Pin base image versions. Use a dedicated build cache service.",
+    "category": "DevOps",
+    "severity": "Low",
+    "tags": ["docker", "ci/cd", "build", "pipeline", "cache", "devops"]
+  }
+]

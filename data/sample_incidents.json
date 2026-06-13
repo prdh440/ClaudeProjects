@@ -1,0 +1,134 @@
+[
+  {
+    "incident_id": "INC-2024-001",
+    "title": "Production API unresponsive for 45 minutes",
+    "description": "Users reported the application was returning 500 errors and timing out. No recent deployments. Database appeared healthy. Application logs showed thread pool queue full.",
+    "symptoms": "HTTP 500 errors, request timeouts, thread pool exhausted, database connection errors in app logs",
+    "category": "Database",
+    "resolution": "Identified connection pool was exhausted (max 100 connections all held). Root cause: a reporting query introduced 3 days earlier was holding transactions open for up to 5 minutes. Fixed by adding connection.close() in the reporting service finally block and reducing transaction scope. Pool recovered after restart.",
+    "root_cause": "Database connection leak in reporting module — connections not released in exception path",
+    "resolution_time_mins": 45,
+    "resolved_by": "Platform Team"
+  },
+  {
+    "incident_id": "INC-2024-002",
+    "title": "Payment gateway integration returning SSL errors",
+    "description": "Payment processing failed for all customers starting at 09:15. Error: SSL certificate verification failed. Payments team confirmed no changes on their side.",
+    "symptoms": "SSL_CERTIFICATE_VERIFY_FAILED, payment failures, revenue impact, no code changes deployed",
+    "category": "Security",
+    "resolution": "Discovered our SSL certificate had expired at 09:00. Emergency renewal completed via certificate authority portal. New cert deployed to load balancer. Service restored in 38 minutes. Post-incident: implemented automated renewal and 30-day expiry alerts.",
+    "root_cause": "SSL certificate expired — renewal reminder was sent to a distribution list that no longer existed",
+    "resolution_time_mins": 38,
+    "resolved_by": "Security Team"
+  },
+  {
+    "incident_id": "INC-2024-003",
+    "title": "Application servers running out of disk space",
+    "description": "Deployment failed with write errors. Application logs stopped. SSH to servers showed disk at 100% on /var partition.",
+    "symptoms": "No space left on device, deployment failure, application logs stopped rotating, file uploads failing",
+    "category": "Infrastructure",
+    "resolution": "Found 47GB of unrotated application logs and 12GB of old deployment artifacts. Deleted logs older than 7 days, freeing 38GB. Application recovered immediately. Set up logrotate with daily rotation and 14-day retention. Added disk monitoring alert at 80%.",
+    "root_cause": "Log rotation misconfigured after server migration — logrotate config was not copied to new server",
+    "resolution_time_mins": 22,
+    "resolved_by": "Infrastructure Team"
+  },
+  {
+    "incident_id": "INC-2024-004",
+    "title": "Nightly batch job failing with memory errors",
+    "description": "Data processing batch job that runs at 02:00 started failing 6 weeks ago. Job processes 2M records. OOM kill signal in system logs.",
+    "symptoms": "Process killed, out of memory, batch job failure, OOM in kern.log, memory grows continuously during processing",
+    "category": "Application",
+    "resolution": "Profiled the job and found it was loading all 2M records into memory at once instead of streaming. Refactored to process in chunks of 10,000 records. Also found a dictionary that was accumulating deduplication keys for the entire run — replaced with a Bloom filter. Memory usage dropped from 18GB peak to 400MB.",
+    "root_cause": "Full dataset loaded into memory instead of streaming, combined with unbounded cache growth during processing",
+    "resolution_time_mins": 180,
+    "resolved_by": "Backend Team"
+  },
+  {
+    "incident_id": "INC-2024-005",
+    "title": "Homepage loading 8 seconds — Redis not responding",
+    "description": "Users reporting slow page loads. APM showed DB queries executing fine but overall response time at 8s. Redis health check endpoint returning timeout.",
+    "symptoms": "Slow response times, cache miss rate 100%, Redis timeout, increased database load, user complaints",
+    "category": "Caching",
+    "resolution": "Redis had run out of memory (maxmemory set to 2GB, all used). With maxmemory-policy set to noeviction, Redis was rejecting all new writes silently while reads still worked partially. Restarted Redis, changed policy to allkeys-lru, increased maxmemory to 4GB. Response times returned to 200ms.",
+    "root_cause": "Redis maxmemory-policy was noeviction — Redis stopped accepting writes when full, causing all cache operations to fail",
+    "resolution_time_mins": 15,
+    "resolved_by": "Platform Team"
+  },
+  {
+    "incident_id": "INC-2024-006",
+    "title": "Third-party data sync job failing — 429 errors",
+    "description": "Hourly sync job that pulls data from partner API started failing. Partner confirmed no changes on their side. Logs showed HTTP 429 errors from minute 3 of the job.",
+    "symptoms": "429 Too Many Requests, sync job failure, data staleness, retry loop making problem worse",
+    "category": "Integration",
+    "resolution": "Job was making 3,000 API calls per minute, exceeding the 500/minute limit. Triggered by a bug introduced in the previous release that removed pagination — job was fetching all records individually instead of in pages. Fixed pagination, implemented token bucket rate limiter at 400 requests/minute with exponential backoff on 429 responses.",
+    "root_cause": "Pagination bug caused N individual API calls instead of N/100 paginated calls, exceeding rate limits",
+    "resolution_time_mins": 90,
+    "resolved_by": "Integrations Team"
+  },
+  {
+    "incident_id": "INC-2024-007",
+    "title": "New deployment stuck in CrashLoopBackOff",
+    "description": "Deployed new version of user service. All pods immediately entered CrashLoopBackOff. Previous version was rolled back. No database or infra changes.",
+    "symptoms": "CrashLoopBackOff, pods restarting, new version not starting, deployment rollback needed",
+    "category": "Infrastructure",
+    "resolution": "Pod logs showed: 'REDIS_URL environment variable not set'. New feature required Redis connection but env var was not added to the Kubernetes deployment manifest or Helm values. Added REDIS_URL to the deployment config, redeployed successfully. Added startup validation to check all required env vars on boot.",
+    "root_cause": "Required environment variable REDIS_URL missing from Kubernetes deployment manifest",
+    "resolution_time_mins": 25,
+    "resolved_by": "DevOps Team"
+  },
+  {
+    "incident_id": "INC-2024-008",
+    "title": "Search feature timing out after new feature launch",
+    "description": "Search endpoint started timing out 2 hours after new product category launch that added 500,000 new records. Worked fine before launch. Database CPU hit 100%.",
+    "symptoms": "Search endpoint timeout, DB CPU 100%, slow queries, N+1 ORM queries visible in logs, response time 30s+",
+    "category": "Database",
+    "resolution": "EXPLAIN showed full table scan on products table for every search query — missing index on (category, status, created_at). Added composite index, query time dropped from 28s to 80ms. Also found N+1 issue in ORM: each product loaded its category separately. Fixed with select_related(). DB CPU dropped to 8%.",
+    "root_cause": "Missing composite index on search columns, exposed at scale by 500K new records. Also N+1 ORM pattern",
+    "resolution_time_mins": 55,
+    "resolved_by": "Backend Team"
+  },
+  {
+    "incident_id": "INC-2024-009",
+    "title": "Password reset emails not being received",
+    "description": "Support tickets escalated — users not receiving password reset emails for 3 days. Internal test emails working fine. Production SMTP logs showed delivery attempts but no bounces.",
+    "symptoms": "Emails not delivered, password reset broken, no bounce errors, SMTP appears healthy, affects only production",
+    "category": "Email",
+    "resolution": "Found that production IP address was on Spamhaus blocklist following a spam campaign from a shared IP range. Switched to dedicated IP on SendGrid, implemented SPF and DKIM records, warmed up new IP over 48 hours. Also added delivery rate monitoring that would have caught this on day 1.",
+    "root_cause": "Shared sending IP added to spam blocklist — emails accepted by SMTP but silently dropped by recipient mail servers",
+    "resolution_time_mins": 2880,
+    "resolved_by": "Infrastructure Team"
+  },
+  {
+    "incident_id": "INC-2024-010",
+    "title": "CI pipeline timing out at Docker build step",
+    "description": "All CI pipelines started taking 50+ minutes instead of usual 8 minutes. Build step was rebuilding entire Docker image from scratch. Pipelines timing out at 60 minute limit.",
+    "symptoms": "CI pipeline timeout, Docker build slow, no cache hits, all pipelines affected, no code changes",
+    "category": "DevOps",
+    "resolution": "Build cache was evicted when CI runners were upgraded to new AMI. Dockerfile was also poorly ordered — COPY . . was before pip install, so any code change invalidated the dependency cache. Reordered Dockerfile to copy requirements.txt first, install deps, then copy source. Configured BuildKit cache with S3 backend. Build time returned to 7 minutes.",
+    "root_cause": "CI runner upgrade cleared Docker layer cache. Dockerfile layer order also wrong, making cache ineffective",
+    "resolution_time_mins": 120,
+    "resolved_by": "DevOps Team"
+  },
+  {
+    "incident_id": "INC-2024-011",
+    "title": "Users unable to login after SSO certificate rotation",
+    "description": "All SSO-based logins failed after planned certificate rotation. Error: SAML signature validation failed. Local username/password login still worked.",
+    "symptoms": "SSO login failure, SAML error, certificate mismatch, authentication broken for SSO users",
+    "category": "Security",
+    "resolution": "Identity provider certificate was rotated but the new certificate was not updated in our service provider metadata. Updated the IdP certificate fingerprint in SAML configuration, restarted auth service. SSO restored in 20 minutes. Added runbook to change management process: certificate rotation must include SP metadata update.",
+    "root_cause": "IdP certificate rotated but corresponding SP metadata not updated to accept new certificate",
+    "resolution_time_mins": 20,
+    "resolved_by": "Security Team"
+  },
+  {
+    "incident_id": "INC-2024-012",
+    "title": "Microservice returning stale data for 2 hours",
+    "description": "Product pricing service was returning prices from 2 hours ago. Cache invalidation events visible in message queue but prices not updating in service.",
+    "symptoms": "Stale data, cache not invalidating, correct data in database, wrong data in API response, no errors in logs",
+    "category": "Caching",
+    "resolution": "Cache invalidation consumer was silently failing — the consumer was reading from wrong Kafka topic partition after a partition rebalance. Messages were being consumed but the consumer was reading from topic 'prices-v1' while events were published to 'prices-v2' after a recent refactor. Fixed topic name in consumer config.",
+    "root_cause": "Cache invalidation consumer subscribed to wrong Kafka topic after topic rename in refactor",
+    "resolution_time_mins": 130,
+    "resolved_by": "Backend Team"
+  }
+]
